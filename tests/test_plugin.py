@@ -88,3 +88,12 @@ def test_the_plugin_loads_and_unloads_in_the_interface(qgis_app):
     assert QgsApplication.processingRegistry().providerById("swmm6") is not None
     assert [a.text() for a in plugin.actions] == ["Open Model…", "Run", "Check Model", "Animate Results", "Install the Engine…"]
     plugin.unload()
+
+
+def test_model_times_go_to_the_time_controller_in_utc(qgis_app):
+    from qgis.PyQt.QtCore import Qt
+
+    from swmm6_qgis.plugin import _utc
+
+    t = _utc("2024-06-01T11:55:00")
+    assert t.toString(Qt.DateFormat.ISODate).startswith("2024-06-01T11:55:00") and t.timeSpec() == Qt.TimeSpec.UTC

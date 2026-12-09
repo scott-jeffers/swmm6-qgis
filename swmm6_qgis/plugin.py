@@ -21,6 +21,13 @@ def log(msg: str, level: Any = Qgis.MessageLevel.Info) -> None:
     QgsMessageLog.logMessage(msg, TITLE, level)
 
 
+def _utc(text: str) -> QDateTime:
+    """A model time (ISO text, no zone) as a UTC QDateTime with the same clock numbers."""
+    local = QDateTime.fromString(text[:19], Qt.DateFormat.ISODate)
+    spec = getattr(Qt, "TimeSpec", Qt).UTC
+    return QDateTime(local.date(), local.time(), spec)
+
+
 class Job(QgsTask):
     """Work off the main thread, then ``done`` on it with the result (or the error)."""
 
@@ -263,7 +270,11 @@ class Swmm6Plugin:
             lo, hi = con.execute("SELECT MIN(time), MAX(time) FROM node_steps").fetchone()
         if not lo:
             return
-        start, end = QDateTime.fromString(lo, Qt.DateFormat.ISODate), QDateTime.fromString(hi, Qt.DateFormat.ISODate)
+        # The model's times are wall-clock times with no zone. QGIS's Temporal Controller shows
+        # and edits its range in UTC, so the range is given in UTC with the same clock numbers:
+        # a range in local time showed shifted by the computer's UTC offset, and moving it in
+        # the panel shifted the frames off the results.
+        start, end = _utc(lo), _utc(hi)
         step = float(mdl.frame_seconds(model))
         nav = self.iface.mapCanvas().temporalController()
         nav.setTemporalExtents(QgsDateTimeRange(start, end))
