@@ -132,6 +132,12 @@ def install(log: Log = print, is_cancelled: Callable[[], bool] = lambda: False) 
                 raise RuntimeError("Cancelled")
         proc.stdout.close()
         if proc.wait() != 0:
+            if any("no wheel matched" in t or "Source builds are supported only" in t for t in tail):
+                v = f"{sys.version_info[0]}.{sys.version_info[1]}"
+                raise RuntimeError(
+                    f"The OpenSWMM 6 engine has no build for this QGIS's Python ({v}) yet: it has them for Python 3.10 to 3.13 "
+                    "on Windows, macOS and Linux. QGIS's installers for Windows and macOS use one of those."
+                )
             raise RuntimeError("pip failed:\n" + "\n".join(tail))
 
     if "swmm6-core" in missing():

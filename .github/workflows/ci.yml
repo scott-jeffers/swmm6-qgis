@@ -1,9 +1,10 @@
 name: CI
 
 # Tests the plugin in the official QGIS Docker images: 3.44 (the last 3.x long-term release),
-# 4.2 (the first 4.x one) and the newest QGIS. swmm6-core comes from swmm6-rustgis: its main branch (so a change there that
-# breaks QGIS shows here the same day), and the release this plugin pins (deps.CORE_VERSION),
-# once that release exists.
+# 4.2 (the first 4.x one) and 4.4 (the newest). The images on Ubuntu 24.04 and Debian 13 run
+# Python 3.12 and 3.13, as QGIS on Windows and macOS does; openswmm has no wheels for Python
+# 3.14 yet, which the newest Linux images use. swmm6-core comes from swmm6-rustgis's main
+# branch, so a change there that breaks QGIS shows here the same day.
 on:
   push:
     branches: [main]
@@ -19,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        qgis: ["3.44", "4.2", "latest"]
+        qgis: ["3.44-noble", "4.2-trixie", "4.4-trixie"]
         core: ["main"]
     container:
       image: qgis/qgis:${{ matrix.qgis }}
@@ -50,7 +51,7 @@ jobs:
       - name: Package
         run: python3 scripts/package.py
       - uses: actions/upload-artifact@v4
-        if: matrix.qgis == 'latest'
+        if: matrix.qgis == '4.4-trixie'
         with:
           name: plugin
           path: dist/*.zip
