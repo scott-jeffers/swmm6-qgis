@@ -14,6 +14,8 @@ from qgis.core import (
     QgsProcessingOutputString,
     QgsProcessingParameterCrs,
     QgsProcessingParameterFile,
+    QgsProcessingParameterFileDestination,
+    QgsProcessingParameterString,
     QgsProcessingProvider,
 )
 from qgis.PyQt.QtGui import QIcon
@@ -35,7 +37,7 @@ class Provider(QgsProcessingProvider):
         return QIcon(str(ICONS / "swmm6.svg"))
 
     def loadAlgorithms(self) -> None:
-        for alg in (OpenModel(), RunModel(), CheckModel()):
+        for alg in (OpenModel(), RunModel(), CheckModel(), HglProfile(), Flood2D()):
             self.addAlgorithm(alg)
 
 
@@ -174,3 +176,87 @@ class CheckModel(_Base):
             feedback.pushInfo(ln)
         mdl.show_issues(model, issues)
         return {"ERRORS": sum(1 for i in issues if i["severity"] == "Error"), "REPORT": "\n".join(lines)}
+
+
+class HglProfile(_Base):
+    NAME = "hglprofile"
+    LABEL = "HGL profile"
+    ICON = "profile.svg"
+    HELP = (
+        "A long-section of the hydraulic grade line as a web page: through the nodes named, in order (one node "
+        "runs on down to its outfall), with the ground, inverts and crowns, the HGL at every reporting time and "
+        "its peak, and the 2D surface's water over it where the model has one."
+    )
+
+    def group(self) -> str:
+        return "Results"
+
+    def groupId(self) -> str:
+        return "results"
+
+    def initAlgorithm(self, config: Any = None) -> None:
+        self.addParameter(QgsProcessingParameterFile("MODEL", "SWMM model (blank: the one opened last)", extension="inp", optional=True))
+        self.addParameter(QgsProcessingParameterString("NODES", "Nodes, in order (comma-separated)"))
+        self.addParameter(QgsProcessingParameterFileDestination("OUTPUT", "Profile page", "Web pages (*.html)", optional=True))
+        self.addOutput(QgsProcessingOutputString("REPORT", "Report"))
+
+    def processAlgorithm(self, parameters: dict, context: Any, feedback: Any) -> dict:
+        self._ready()
+        import shutil
+
+        from . import attribute
+
+        model = self._model(parameters, context)
+        nodes = [x.strip() for x in self.parameterAsString(parameters, "NODES", context).split(",") if x.strip()]
+        try:
+            path, lines = attribute.hgl_profile(model, nodes)
+        except ValueError as e:
+            raise QgsProcessingException(str(e)) from e
+        target = self.parameterAsFileOutput(parameters, "OUTPUT", context)
+        if target and Path(target) != path:
+            shutil.copyfile(path, target)
+            path = Path(target)
+        for ln in lines:
+            feedback.pushInfo(ln)
+        return {"OUTPUT": str(path), "REPORT": "\n".join(lines)}
+
+
+class Flood2D(_Base):
+    NAME = "flood2d"
+    LABEL = "Map the 2D flood"
+    ICON = "flood.svg"
+    HELP = (
+        "For a model with a 2D surface ([2D_MESH_FILE]) and results: its mesh as a QGIS mesh layer with the "
+        "flood depth and velocity at every reporting time (for the time controller), a Peak flood layer "
+        "(depth, velocity and hazard) and the ground. The files go in the model's '<model> 2D/qgis' folder."
+    )
+
+    def group(self) -> str:
+        return "Results"
+
+    def groupId(self) -> str:
+        return "results"
+
+    def initAlgorithm(self, config: Any = None) -> None:
+        self.addParameter(QgsProcessingParameterFile("MODEL", "SWMM model (blank: the one opened last)", extension="inp", optional=True))
+        self.addOutput(QgsProcessingOutputString("REPORT", "Report"))
+
+    def processAlgorithm(self, parameters: dict, context: Any, feedback: Any) -> dict:
+        self._ready()
+        from . import surface
+
+        self._model_out = self._model(parameters, context)
+        if not surface.has_results(self._model_out.inp):
+            raise QgsProcessingException(f"{self._model_out.inp.name} has no 2D surface results: run a model with a 2D mesh first")
+        self._ex = surface.export(self._model_out, feedback.pushInfo)
+        line = f"2D surface: {self._ex.triangles:,} triangles over {self._ex.steps} times; deepest {self._ex.max_depth:.2f} m."
+        feedback.pushInfo(line)
+        return {"REPORT": line}
+
+    def postProcessAlgorithm(self, context: Any, feedback: Any) -> dict:
+        from . import surface
+
+        if mdl.find_layer(self._model_out, "nodes") is None:
+            ops.show_model(self._model_out)
+        surface.show(self._model_out, self._ex)
+        return {}

@@ -86,7 +86,17 @@ def test_the_plugin_loads_and_unloads_in_the_interface(qgis_app):
     plugin = swmm6_qgis.classFactory(iface)
     plugin.initGui()
     assert QgsApplication.processingRegistry().providerById("swmm6") is not None
-    assert [a.text() for a in plugin.actions] == ["Open Model…", "Run", "Check Model", "Animate Results", "Install the Engine…"]
+    assert [a.text() for a in plugin.actions] == [
+        "Open Model…",
+        "Open Example…",
+        "Run",
+        "Check Model",
+        "Animate Results",
+        "Attribute Panel",
+        "HGL Profile",
+        "2D Flood",
+        "Install the Engine…",
+    ]
     plugin.unload()
 
 

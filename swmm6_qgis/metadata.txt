@@ -4,10 +4,10 @@ qgisMinimumVersion=3.34
 qgisMaximumVersion=4.99
 supportsQt6=True
 description=Stormwater and sewer modelling in QGIS with the OpenSWMM 6 engine: open, run and map SWMM models.
-about=Open a SWMM model (.inp) as layers, run it with the OpenSWMM 6 engine (1D and 2D), and see where it floods, surcharges or runs over capacity, at every reporting time on the time controller. Each tool is also a Processing algorithm, for the Model Designer, batch runs and qgis_process.
+about=Open a SWMM model (.inp) as layers, run it with the OpenSWMM 6 engine (1D and 2D), and see where it floods, surcharges or runs over capacity, at every reporting time on the time controller. A 2D surface's flood shows as a mesh layer: depth and flow over time, peaks and 3D. An Attribute panel and HGL profiles as in InfoWater Pro. Each tool is also a Processing algorithm, for the Model Designer, batch runs and qgis_process.
 
     External dependencies: the first time it is used, the plugin offers to install from PyPI and GitHub, into a folder of its own: openswmm (the OpenSWMM 6 engine, by Caleb Buahin), swmm6-core (the model code it shares with the SWMM 6 plugin for RustGIS), pyproj and shapely, unless QGIS already has them. Nothing else in your QGIS Python is changed. Windows, macOS and Linux, on 64-bit Intel or ARM.
-version=0.1.1
+version=0.2.0
 author=Scott Jeffers
 email=scott.jeffers@users.noreply.github.com
 homepage=https://github.com/scott-jeffers/swmm6-qgis
@@ -20,5 +20,6 @@ deprecated=False
 hasProcessingProvider=yes
 tags=swmm,stormwater,sewer,drainage,hydraulics,hydrology,flooding,2d,openswmm,urban drainage
 changelog=
+    0.2.0 2D Flood: the 2D surface as a mesh layer, depth and flow over time, peaks, 3D. Attribute Panel, HGL Profile, Open Example.
     0.1.1 Animate Results: the Temporal Controller's range in the model's own times (it showed shifted by the computer's UTC offset, and moving it shifted the frames).
     0.1.0 First version: open a model, run it, results on the map and over time, Check Model; Processing algorithms.

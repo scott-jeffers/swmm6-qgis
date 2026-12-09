@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from qgis.core import Qgis, QgsApplication, QgsDateTimeRange, QgsInterval, QgsMessageLog, QgsTask
+from qgis.core import Qgis, QgsApplication, QgsDateTimeRange, QgsInterval, QgsMessageLog, QgsProject, QgsTask
 from qgis.PyQt.QtCore import QDateTime, Qt
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QAction, QFileDialog, QMessageBox
@@ -65,6 +65,7 @@ class Swmm6Plugin:
         self.provider = None
         self.toolbar = None
         self.tasks: list[Job] = []  # keep a reference while they run
+        self.dock: Any = None
 
     # -- QGIS's plugin interface -----------------------------------------------------------
 
@@ -81,12 +82,25 @@ class Swmm6Plugin:
         self.toolbar = self.iface.addToolBar(TITLE)
         self.toolbar.setObjectName("Swmm6Toolbar")
         self._add("open.svg", "Open Model…", self.open_model, "Open a SWMM model (.inp) as layers")
+        self._add("open.svg", "Open Example…", self.open_example, "Download and open an example model (some with a 2D surface)", toolbar=False)
         self._add("run.svg", "Run", self.run_model, "Save the layers' edits into the model, run it and map the results")
         self._add("check.svg", "Check Model", self.check_model, "Problems to fix before running, on the map")
         self._add("animate.svg", "Animate Results", self.animate, "Play the results over time on the time controller")
+        self._add("attribute.svg", "Attribute Panel", self.toggle_dock, "One element's inputs and results, at the time on the time controller")
+        self._add("profile.svg", "HGL Profile", self.hgl_profile, "The hydraulic grade line along the selected nodes or links, in your browser")
+        self._add("flood.svg", "2D Flood", self.show_flood, "The 2D surface's flood depth and flow over time, and its peaks")
         self._add("swmm6.svg", "Install the Engine…", self.install, "Install the OpenSWMM 6 engine and the plugin's other packages", toolbar=False)
 
     def unload(self) -> None:
+        if self.dock is not None:
+            try:
+                self.iface.mapCanvas().temporalController().updateTemporalRange.disconnect(self.dock.map_time_changed)
+                self.iface.mapCanvas().selectionChanged.disconnect(self.dock.selection_changed)
+            except Exception:  # noqa: BLE001
+                pass
+            self.iface.removeDockWidget(self.dock)
+            self.dock.deleteLater()
+            self.dock = None
         for a in self.actions:
             self.iface.removePluginMenu(TITLE, a)
             self.iface.removeToolBarIcon(a)
@@ -179,6 +193,7 @@ class Swmm6Plugin:
             self.iface.mapCanvas().setExtent(self._extent(model))
             self.iface.mapCanvas().refresh()
             self._bar(f"Opened {model.inp.name}." + (" " + lines[0] if lines else ""))
+            self._after_results(model)
 
         self._start(f"Opening {inp.name}", work, done)
 
@@ -221,6 +236,7 @@ class Swmm6Plugin:
                 log(ln)
             self._set_time(model)
             self._bar(" ".join(lines[-2:]) if lines else "Run finished.", Qgis.MessageLevel.Success, 15)
+            self._after_results(model)
 
         self._start(f"Running {model.inp.name}", work, done)
 
@@ -250,6 +266,13 @@ class Swmm6Plugin:
         if not mdl.show_steps(model, visible=True):
             self._bar("No results over time yet: Run first.", Qgis.MessageLevel.Warning)
             return
+        from . import surface
+
+        layer = surface.find(model, "surface")
+        if layer is not None:
+            node = QgsProject.instance().layerTreeRoot().findLayer(layer.id())
+            if node is not None:
+                node.setItemVisibilityChecked(True)
         self._set_time(model)
         from qgis.PyQt.QtWidgets import QDockWidget
 
@@ -283,3 +306,124 @@ class Swmm6Plugin:
             nav.setNavigationMode(nav.NavigationMode.Animated)
         except AttributeError:
             nav.setNavigationMode(nav.Animated)
+
+    # -- Phase 2: the Attribute panel, HGL profile and the 2D surface -------------------
+
+    def _after_results(self, model: Any) -> None:
+        """New results: the 2D surface (when the model has one) and the Attribute panel."""
+        if self.dock is not None:
+            self.dock.refresh()
+        from . import surface
+
+        try:
+            has = surface.has_results(model.inp)
+        except Exception:  # noqa: BLE001
+            has = False
+        if has:
+            self._show_flood(model, quiet=True)
+
+    def show_flood(self) -> None:
+        if not self._ensure_engine():
+            return
+        try:
+            model = mdl.active()
+        except ValueError as e:
+            self._bar(str(e), Qgis.MessageLevel.Warning)
+            return
+        from . import surface
+
+        if not surface.has_surface(model.inp):
+            self._bar(f"{model.inp.name} has no 2D surface ([2D_MESH_FILE]).", Qgis.MessageLevel.Warning)
+            return
+        if not surface.has_results(model.inp):
+            self._bar("No 2D results yet: Run first.", Qgis.MessageLevel.Warning)
+            return
+        self._show_flood(model, quiet=False)
+
+    def _show_flood(self, model: Any, quiet: bool) -> None:
+        from . import surface
+
+        def work(job: Job) -> Any:
+            return surface.export(model, job.progress_text)
+
+        def done(ex: Any) -> None:
+            surface.show(model, ex)
+            self._set_time(model)
+            self.iface.mapCanvas().refresh()
+            msg = (
+                f"2D surface: {ex.triangles:,} triangles over {ex.steps} times; deepest {ex.max_depth:.2f} m"
+                + (f", fastest {ex.max_speed:.2f} m/s" if ex.max_speed else "")
+                + ". Play it with Animate Results; Peak flood shows the worst."
+            )
+            log(msg)
+            if not quiet:
+                self._bar(msg, Qgis.MessageLevel.Success, 12)
+
+        self._start(f"Mapping the 2D surface of {model.inp.name}", work, done)
+
+    def toggle_dock(self) -> None:
+        if not self._ensure_engine():
+            return
+        if self.dock is None:
+            from . import attribute
+
+            self.dock = attribute.make_dock(self)
+            area = getattr(Qt, "DockWidgetArea", Qt).RightDockWidgetArea
+            self.iface.addDockWidget(area, self.dock)
+            self.dock.refresh()
+            self.dock.show()
+            return
+        self.dock.setVisible(not self.dock.isVisible())
+        if self.dock.isVisible():
+            self.dock.refresh()
+
+    def _selected(self, model: Any) -> tuple[list[str], list[str]]:
+        out = {}
+        for table in ("nodes", "links"):
+            layer = mdl.find_layer(model, table)
+            out[table] = [str(f["name"]) for f in layer.selectedFeatures()][:50] if layer is not None else []
+        return out["nodes"], out["links"]
+
+    def hgl_profile(self) -> None:
+        if not self._ensure_engine():
+            return
+        try:
+            model = mdl.active()
+        except ValueError as e:
+            self._bar(str(e), Qgis.MessageLevel.Warning)
+            return
+        from . import attribute
+
+        nodes, links = self._selected(model)
+        if not nodes and not links and self.dock is not None and self.dock.element and self.dock.element[0] == "node":
+            nodes = [self.dock.element[1]]
+        out = self.dock.out() if self.dock is not None else None
+        at = self.dock.slider.value() if self.dock is not None and self.dock.times else None
+        try:
+            path, lines = attribute.hgl_profile(model, nodes, links, out, at)
+        except Exception as e:  # noqa: BLE001
+            self._bar(str(e), Qgis.MessageLevel.Warning)
+            return
+        for ln in lines:
+            log(ln)
+        opened = attribute.open_page(path)
+        self._bar(lines[0] + (" Opened in your browser." if opened else f" Saved as {path}."), Qgis.MessageLevel.Success, 12)
+
+    def open_example(self) -> None:
+        if not self._ensure_engine():
+            return
+        from qgis.PyQt.QtWidgets import QInputDialog
+        from swmm6 import examples
+
+        cat = examples.catalog()
+        labels = [examples.label(e) for e in cat]
+        chosen, ok = QInputDialog.getItem(self.iface.mainWindow(), TITLE, f"Example models (downloaded to {examples.home()}):", labels, 0, False)
+        if not ok or not chosen:
+            return
+        e = cat[labels.index(chosen)]
+
+        def work(job: Job) -> Path:
+            where, _ = examples.download(e, progress=job.progress_text)
+            return where / e["model"]
+
+        self._start(f"Downloading {e['title']}", work, self.open_path)

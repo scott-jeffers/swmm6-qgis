@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 - 2026-12-09
+
+- **2D Flood**: a model's 2D surface as a QGIS mesh layer. Flood depth in water blues with the
+  flow as white streamlines at every reporting time, playing on the Temporal Controller with the
+  pipes; a Peak flood layer with the peak depth, velocity and hazard; the ground in soft greys;
+  the water surface in a 3D Map View. Shown by itself after Open and Run.
+- **Attribute Panel**: the RustGIS plugin's Attribute tab as a dock: results source (this run or
+  a scenario), a time slider tied both ways to the Temporal Controller, Find, Use Map Selection,
+  the element's inputs with Save Changes (to the layer and the .inp), its results at the time and
+  peaks, Graph, Report and HGL Profile.
+- **HGL Profile**: along the selected nodes or links, opened in the browser.
+- **Open Example**: downloads and opens an example model (Bellinge 2D among them).
+- Processing: **HGL profile** and **Map the 2D flood**.
+
 ## 0.1.1 - 2026-12-09
 
 - **Animate Results** sets the Temporal Controller's range in the model's own times. It showed
