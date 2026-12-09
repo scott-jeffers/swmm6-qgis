@@ -1,7 +1,7 @@
 name: CI
 
-# Tests the plugin in the official QGIS Docker images: the last 3.x long-term release and the
-# newest QGIS. swmm6-core comes from swmm6-rustgis: its main branch (so a change there that
+# Tests the plugin in the official QGIS Docker images: 3.44 (the last 3.x long-term release),
+# 4.2 (the first 4.x one) and the newest QGIS. swmm6-core comes from swmm6-rustgis: its main branch (so a change there that
 # breaks QGIS shows here the same day), and the release this plugin pins (deps.CORE_VERSION),
 # once that release exists.
 on:
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        qgis: ["release-3_44", "latest"]
+        qgis: ["3.44", "4.2", "latest"]
         core: ["main"]
     container:
       image: qgis/qgis:${{ matrix.qgis }}
@@ -29,13 +29,18 @@ jobs:
       PIP_BREAK_SYSTEM_PACKAGES: "1"
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: matrix.core == 'main'
+        with:
+          repository: scott-jeffers/swmm6-rustgis
+          path: swmm6-rustgis
       - name: Build swmm6-core from swmm6-rustgis
         if: matrix.core == 'main'
         run: |
-          git clone --depth 1 https://github.com/scott-jeffers/swmm6-rustgis /tmp/swmm6-rustgis
           python3 -m pip install -q setuptools wheel
-          python3 /tmp/swmm6-rustgis/scripts/build_core.py --out /tmp/core
+          python3 swmm6-rustgis/scripts/build_core.py --out /tmp/core
           echo "SWMM6_CORE_WHEEL=$(ls /tmp/core/swmm6_core-*.whl)" >> "$GITHUB_ENV"
+          rm -rf swmm6-rustgis
       - name: QGIS and Python
         run: |
           python3 -c "import qgis.core as q, sys; print('QGIS', q.Qgis.QGIS_VERSION, 'Python', sys.version)"
