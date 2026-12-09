@@ -1,0 +1,35 @@
+name: Release
+
+# Publish a release with the tag v<version> (matching swmm6_qgis/metadata.txt) on GitHub's
+# web page: this attaches the zip QGIS installs (Plugins › Install from ZIP).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: The tag matches metadata.txt
+        run: |
+          version=$(python3 -c "import configparser; c=configparser.ConfigParser(); c.read('swmm6_qgis/metadata.txt'); print(c['general']['version'])")
+          [ "v$version" = "$TAG" ] || { echo "Tag $TAG but metadata.txt says $version"; exit 1; }
+      - name: Package and attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/package.py
+          gh release upload "$TAG" dist/swmm6_qgis-*.zip --clobber
