@@ -1,0 +1,23 @@
+[general]
+name=SWMM 6
+qgisMinimumVersion=3.34
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Stormwater and sewer modelling in QGIS with the OpenSWMM 6 engine: open, run and map SWMM models.
+about=Open a SWMM model (.inp) as layers, run it with the OpenSWMM 6 engine (1D and 2D), and see where it floods, surcharges or runs over capacity, at every reporting time on the time controller. Each tool is also a Processing algorithm, for the Model Designer, batch runs and qgis_process.
+
+    External dependencies: the first time it is used, the plugin offers to install from PyPI and GitHub, into a folder of its own: openswmm (the OpenSWMM 6 engine, by Caleb Buahin), swmm6-core (the model code it shares with the SWMM 6 plugin for RustGIS), pyproj and shapely, unless QGIS already has them. Nothing else in your QGIS Python is changed. Windows, macOS and Linux, on 64-bit Intel or ARM.
+version=0.1.0
+author=Scott Jeffers
+email=scott.jeffers@users.noreply.github.com
+homepage=https://github.com/scott-jeffers/swmm6-qgis
+repository=https://github.com/scott-jeffers/swmm6-qgis
+tracker=https://github.com/scott-jeffers/swmm6-qgis/issues
+category=Plugins
+icon=icons/swmm6.svg
+experimental=True
+deprecated=False
+hasProcessingProvider=yes
+tags=swmm,stormwater,sewer,drainage,hydraulics,hydrology,flooding,2d,openswmm,urban drainage
+changelog=
+    0.1.0 First version: open a model, run it, results on the map and over time, Check Model; Processing algorithms.

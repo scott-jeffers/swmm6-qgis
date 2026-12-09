@@ -1,0 +1,51 @@
+name: CI
+
+# Tests the plugin in the official QGIS Docker images: the last 3.x long-term release and the
+# newest QGIS. swmm6-core comes from swmm6-rustgis: its main branch (so a change there that
+# breaks QGIS shows here the same day), and the release this plugin pins (deps.CORE_VERSION),
+# once that release exists.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 7 * * *"
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: QGIS ${{ matrix.qgis }} (core ${{ matrix.core }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        qgis: ["release-3_44", "latest"]
+        core: ["main"]
+    container:
+      image: qgis/qgis:${{ matrix.qgis }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+      SWMM6_QGIS_DEPS: /tmp/swmm6-deps
+      PIP_BREAK_SYSTEM_PACKAGES: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build swmm6-core from swmm6-rustgis
+        if: matrix.core == 'main'
+        run: |
+          git clone --depth 1 https://github.com/scott-jeffers/swmm6-rustgis /tmp/swmm6-rustgis
+          python3 -m pip install -q setuptools wheel
+          python3 /tmp/swmm6-rustgis/scripts/build_core.py --out /tmp/core
+          echo "SWMM6_CORE_WHEEL=$(ls /tmp/core/swmm6_core-*.whl)" >> "$GITHUB_ENV"
+      - name: QGIS and Python
+        run: |
+          python3 -c "import qgis.core as q, sys; print('QGIS', q.Qgis.QGIS_VERSION, 'Python', sys.version)"
+          python3 -m pip install -q pytest
+      - name: Tests (they install the engine as a user would, from the plugin's installer)
+        run: python3 -m pytest tests -v
+      - name: Package
+        run: python3 scripts/package.py
+      - uses: actions/upload-artifact@v4
+        if: matrix.qgis == 'latest'
+        with:
+          name: plugin
+          path: dist/*.zip

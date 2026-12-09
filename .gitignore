@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+dist/
+.pytest_cache/
+*.gpkg
+*.out
+*.rpt
+*.swmm6-*
+tests/data/*.backup.inp
