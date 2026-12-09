@@ -35,7 +35,7 @@ def test_open_run_and_results_on_the_map(drexel):
     from qgis.core import QgsDateTimeRange, QgsFeatureRequest, QgsVectorLayerTemporalContext
     from qgis.PyQt.QtCore import QDateTime, Qt
 
-    t0 = QDateTime.fromString("2024-06-01T11:55:00", Qt.ISODate)
+    t0 = QDateTime.fromString("2024-06-01T11:55:00", Qt.DateFormat.ISODate)
     ctx = QgsVectorLayerTemporalContext()
     ctx.setLayer(steps)
     expr = steps.temporalProperties().createFilterString(ctx, QgsDateTimeRange(t0, t0.addSecs(mdl.frame_seconds(model) - 1)))

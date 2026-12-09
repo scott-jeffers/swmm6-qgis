@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from qgis.core import (
+    Qgis,
     QgsCategorizedSymbolRenderer,
     QgsClassificationJenks,
     QgsGraduatedSymbolRenderer,
@@ -22,7 +23,6 @@ from qgis.core import (
     QgsStyle,
     QgsSymbol,
     QgsVectorLayer,
-    QgsVectorLayerTemporalProperties,
 )
 from qgis.PyQt.QtGui import QColor
 
@@ -167,7 +167,7 @@ def show_steps(model: Any, visible: bool | None = None) -> list[QgsVectorLayer]:
         # filter runs in QGIS (as text in the GeoPackage the times don't compare with QGIS's
         # own, and an instant on a frame's start would be missed).
         tp = layer.temporalProperties()
-        tp.setMode(QgsVectorLayerTemporalProperties.ModeFeatureDateTimeStartAndEndFromExpressions)
+        tp.setMode(Qgis.VectorTemporalMode.FeatureDateTimeStartAndEndFromExpressions)
         tp.setStartExpression('to_datetime("time")')
         tp.setEndExpression(f'to_datetime("time") + make_interval(seconds:={frame_seconds(model)})')
         tp.setIsActive(True)
@@ -244,7 +244,8 @@ def _style_steps(layer: QgsVectorLayer, table: str) -> None:
     expr = f'ramp_color(create_ramp(map({stops})), scale_linear(coalesce("{field}",0),0,{breaks[-1][0]},0,1))'
     from qgis.core import QgsProperty, QgsSymbolLayer
 
-    key = QgsSymbolLayer.PropertyFillColor if prop == "fill_color" else QgsSymbolLayer.PropertyStrokeColor
+    name = "FillColor" if prop == "fill_color" else "StrokeColor"
+    key = getattr(QgsSymbolLayer.Property, name, None) or getattr(QgsSymbolLayer, f"Property{name}")  # QGIS 4, 3
     sym.symbolLayer(0).setDataDefinedProperty(key, QgsProperty.fromExpression(expr))
     from qgis.core import QgsSingleSymbolRenderer
 

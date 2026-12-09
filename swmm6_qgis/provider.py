@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from qgis.core import (
+    Qgis,
     QgsProcessingAlgorithm,
     QgsProcessingException,
     QgsProcessingOutputNumber,
@@ -162,7 +163,8 @@ class CheckModel(_Base):
         self.addOutput(QgsProcessingOutputString("REPORT", "Report"))
 
     def flags(self) -> Any:
-        return super().flags() | QgsProcessingAlgorithm.FlagNoThreading
+        flag = getattr(getattr(Qgis, "ProcessingAlgorithmFlag", None), "NoThreading", None)  # QGIS 3.36+
+        return super().flags() | (flag if flag is not None else QgsProcessingAlgorithm.Flag.FlagNoThreading)
 
     def processAlgorithm(self, parameters: dict, context: Any, feedback: Any) -> dict:
         self._ready()

@@ -17,7 +17,7 @@ ICONS = Path(__file__).resolve().parent / "icons"
 TITLE = "SWMM 6"
 
 
-def log(msg: str, level: Any = Qgis.Info) -> None:
+def log(msg: str, level: Any = Qgis.MessageLevel.Info) -> None:
     QgsMessageLog.logMessage(msg, TITLE, level)
 
 
@@ -25,7 +25,7 @@ class Job(QgsTask):
     """Work off the main thread, then ``done`` on it with the result (or the error)."""
 
     def __init__(self, description: str, work: Any, done: Any) -> None:
-        super().__init__(description, QgsTask.CanCancel)
+        super().__init__(description, QgsTask.Flag.CanCancel)
         self.work, self.done_cb = work, done
         self.result: Any = None
         self.error: Exception | None = None
@@ -99,21 +99,21 @@ class Swmm6Plugin:
 
     # -- Helpers ---------------------------------------------------------------------------
 
-    def _bar(self, text: str, level: Any = Qgis.Info, seconds: int = 8) -> None:
+    def _bar(self, text: str, level: Any = Qgis.MessageLevel.Info, seconds: int = 8) -> None:
         self.iface.messageBar().pushMessage(TITLE, text, level, seconds)
 
     def _start(self, description: str, work: Any, done: Any) -> None:
         def finish(job: Job) -> None:
             self.tasks = [t for t in self.tasks if t is not job]
             if job.error is not None:
-                log(f"{description}: {job.error}", Qgis.Critical)
-                self._bar(str(job.error), Qgis.Critical, 0)
+                log(f"{description}: {job.error}", Qgis.MessageLevel.Critical)
+                self._bar(str(job.error), Qgis.MessageLevel.Critical, 0)
                 return
             try:
                 done(job.result)
             except Exception as e:  # noqa: BLE001
-                log(f"{description}: {e}", Qgis.Critical)
-                self._bar(str(e), Qgis.Critical, 0)
+                log(f"{description}: {e}", Qgis.MessageLevel.Critical)
+                self._bar(str(e), Qgis.MessageLevel.Critical, 0)
 
         job = Job(description, work, finish)
         self.tasks.append(job)
@@ -130,7 +130,7 @@ class Swmm6Plugin:
             + "\n  ".join(need)
             + f"\n\nInstall them now? They go into a folder of the plugin's own:\n{deps.folder()}\n\nNothing else in QGIS changes.",
         )
-        if answer == QMessageBox.Yes:
+        if answer == QMessageBox.StandardButton.Yes:
             self.install()
         return False
 
@@ -139,14 +139,14 @@ class Swmm6Plugin:
     def install(self) -> None:
         need = deps.missing()
         if not need:
-            self._bar("The SWMM 6 engine is installed and ready.", Qgis.Success)
+            self._bar("The SWMM 6 engine is installed and ready.", Qgis.MessageLevel.Success)
             return
 
         def work(job: Job) -> list[str]:
             return deps.install(log=log, is_cancelled=job.isCanceled)
 
         def done(installed: list[str]) -> None:
-            self._bar(f"Installed {', '.join(installed)}. SWMM 6 is ready: open a model.", Qgis.Success, 12)
+            self._bar(f"Installed {', '.join(installed)}. SWMM 6 is ready: open a model.", Qgis.MessageLevel.Success, 12)
 
         self._bar("Installing the SWMM 6 engine. This takes a minute; the log has the details.")
         self._start("Installing the SWMM 6 engine", work, done)
@@ -197,12 +197,12 @@ class Swmm6Plugin:
         try:
             model = mdl.active()
         except ValueError as e:
-            self._bar(str(e), Qgis.Warning)
+            self._bar(str(e), Qgis.MessageLevel.Warning)
             return
         for table in ("nodes", "links", "subcatchments"):
             layer = mdl.find_layer(model, table)
             if layer is not None and layer.isEditable() and layer.isModified():
-                self._bar(f"Save the edits to {layer.name()} first (Toggle Editing, then Save).", Qgis.Warning)
+                self._bar(f"Save the edits to {layer.name()} first (Toggle Editing, then Save).", Qgis.MessageLevel.Warning)
                 return
 
         def work(job: Job) -> list[str]:
@@ -213,7 +213,7 @@ class Swmm6Plugin:
             for ln in lines:
                 log(ln)
             self._set_time(model)
-            self._bar(" ".join(lines[-2:]) if lines else "Run finished.", Qgis.Success, 15)
+            self._bar(" ".join(lines[-2:]) if lines else "Run finished.", Qgis.MessageLevel.Success, 15)
 
         self._start(f"Running {model.inp.name}", work, done)
 
@@ -224,12 +224,13 @@ class Swmm6Plugin:
             model = mdl.active()
             issues, lines = ops.check(model)
         except Exception as e:  # noqa: BLE001
-            self._bar(str(e), Qgis.Warning)
+            self._bar(str(e), Qgis.MessageLevel.Warning)
             return
         mdl.show_issues(model, issues)
         for ln in lines:
             log(ln)
-        self._bar(lines[0] + (" They're on the map as Model Check; the log lists them." if issues else ""), Qgis.Warning if issues else Qgis.Success, 12)
+        level = Qgis.MessageLevel.Warning if issues else Qgis.MessageLevel.Success
+        self._bar(lines[0] + (" They're on the map as Model Check; the log lists them." if issues else ""), level, 12)
 
     def animate(self) -> None:
         if not self._ensure_engine():
@@ -237,10 +238,10 @@ class Swmm6Plugin:
         try:
             model = mdl.active()
         except ValueError as e:
-            self._bar(str(e), Qgis.Warning)
+            self._bar(str(e), Qgis.MessageLevel.Warning)
             return
         if not mdl.show_steps(model, visible=True):
-            self._bar("No results over time yet: Run first.", Qgis.Warning)
+            self._bar("No results over time yet: Run first.", Qgis.MessageLevel.Warning)
             return
         self._set_time(model)
         from qgis.PyQt.QtWidgets import QDockWidget
@@ -249,7 +250,7 @@ class Swmm6Plugin:
             if "temporal" in dock.objectName().lower() or dock.windowTitle() == "Temporal Controller":
                 dock.show()
                 dock.raise_()
-        self._bar("Play the results with the Temporal Controller (View › Panels › Temporal Controller).", Qgis.Info, 10)
+        self._bar("Play the results with the Temporal Controller (View › Panels › Temporal Controller).", Qgis.MessageLevel.Info, 10)
 
     def _set_time(self, model: Any) -> None:
         """The time controller spans the run, one reporting step a frame."""
@@ -262,7 +263,7 @@ class Swmm6Plugin:
             lo, hi = con.execute("SELECT MIN(time), MAX(time) FROM node_steps").fetchone()
         if not lo:
             return
-        start, end = QDateTime.fromString(lo, Qt.ISODate), QDateTime.fromString(hi, Qt.ISODate)
+        start, end = QDateTime.fromString(lo, Qt.DateFormat.ISODate), QDateTime.fromString(hi, Qt.DateFormat.ISODate)
         step = float(mdl.frame_seconds(model))
         nav = self.iface.mapCanvas().temporalController()
         nav.setTemporalExtents(QgsDateTimeRange(start, end))
